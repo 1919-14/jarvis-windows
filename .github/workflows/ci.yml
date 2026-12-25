@@ -5,6 +5,14 @@ on:
     branches: [main, master, dev]
   pull_request:
     branches: [main, master, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   frontend:
@@ -87,6 +95,9 @@ jobs:
       # in a module that is imported at module scope.
       - name: Install test dependencies
         run: pip install websockets httpx cryptography rfc8785 numpy pyaudio pillow fpdf2 pypdf jsonschema psutil
+
+      - name: Smoke import the backend
+        run: python -c "import main, app_secrets, updates; print('backend import ok')"
 
       - name: Run tests
         run: python -m unittest discover -s . -p "test_*.py" -t .
