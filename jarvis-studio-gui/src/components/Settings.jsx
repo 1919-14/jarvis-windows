@@ -1366,18 +1366,18 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
                   <button className="settings-link" onClick={() => go("ai")}>Intelligence</button>, or remove the key, to keep it off.
                 </Note>
               )}
+              <CustomProviderCard sysInfo={sysInfo} preset={customPreset} setPreset={setCustomPreset}
+                base={customBase} setBase={setCustomBase} model={customModel} setModel={setCustomModel}
+                apiKey={customKey} setApiKey={setCustomKey} onSave={onSave} />
               <div className="sx-group">
-                Language models
-                <span>{connectedProviders} of {LLM_PROVIDERS.length + 1} connected</span>
+                Provider presets
+                <span>{LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length} of {LLM_PROVIDERS.length} connected</span>
               </div>
               <div className="kc-grid">
                 {LLM_PROVIDERS.map((p) => (
                   <KeyCard key={p.id} p={p} sysInfo={sysInfo} value={keys[p.key] || ""} onSave={onSave}
                            onChange={(v) => setKeys((k) => ({ ...k, [p.key]: v }))} />
                 ))}
-                <CustomProviderCard sysInfo={sysInfo} preset={customPreset} setPreset={setCustomPreset}
-                  base={customBase} setBase={setCustomBase} model={customModel} setModel={setCustomModel}
-                  apiKey={customKey} setApiKey={setCustomKey} onSave={onSave} />
               </div>
               <div className="sx-group">Services</div>
               <div className="kc-grid">
