@@ -41,6 +41,8 @@ _KEYS: "dict[str, tuple[str, ...]]" = {
     "anthropic_api_key": (),
     "xai_api_key": (),
     "meta_api_key": (),
+    # Custom OpenAI-compatible provider (base URL + model name live in config.json).
+    "custom_api_key": ("CUSTOM_API_KEY",),
     "picovoice_key": ("PICOVOICE_KEY", "PV_ACCESS_KEY"),
     "spotify_client_id": ("SPOTIFY_CLIENT_ID",),
     "spotify_client_secret": ("SPOTIFY_CLIENT_SECRET",),

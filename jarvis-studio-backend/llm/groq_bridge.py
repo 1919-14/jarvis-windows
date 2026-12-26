@@ -59,7 +59,8 @@ OPENAI_COMPAT = {
     "xai": "https://api.x.ai/v1",
     "meta": "https://api.llama.com/compat/v1",
 }
-PREFIXED_PROVIDERS = ("nvidia", "mistral", "openrouter", "openai", "anthropic", "xai", "meta")
+CUSTOM_PROVIDER = "custom"
+PREFIXED_PROVIDERS = ("nvidia", "mistral", "openrouter", "openai", "anthropic", "xai", "meta", CUSTOM_PROVIDER)
 
 
 def split_model(model: str) -> "tuple[str, str]":
@@ -596,6 +597,11 @@ DEFAULT_CONFIG = {
     "use_vertex": True,
     "vertex_project": "",
     "vertex_region": "us-central1",
+    # Custom OpenAI-compatible provider (Settings ▸ API Keys ▸ Custom provider).
+    # The API key itself lives in the secret store under custom_api_key; these two
+    # are safe to keep in config.json so the Settings form can show them again.
+    "custom_base_url": "",
+    "custom_model": "",
     # Provider EDITION (Phase 4) — one app, a runtime Mode the user picks:
     #   "vertex"  → Gemini via ADC (GCP credits) + Groq fallback
     #   "gemini"  → Gemini Developer-API key + Groq fallback (NO Vertex)
@@ -1045,6 +1051,36 @@ def _load_keys() -> None:
     _gemini_key = _gemini_keys[0] if _gemini_keys else ""
 
 
+def _normalize_base_url(url) -> str:
+    """Trim a custom provider's base URL and add https:// when the scheme is omitted."""
+    u = str(url or "").strip().rstrip("/")
+    if not u:
+        return ""
+    if not re.match(r"^https?://", u, re.I):
+        u = "https://" + u
+    return u
+
+
+def _custom_base_url() -> str:
+    return _normalize_base_url(_config.get("custom_base_url"))
+
+
+def _custom_model() -> str:
+    return str(_config.get("custom_model") or "").strip()
+
+
+def _custom_model_ref() -> str:
+    """The routed model id for the configured custom model ("custom:<id>")."""
+    m = _custom_model()
+    return f"{CUSTOM_PROVIDER}:{m}" if m else ""
+
+
+def _custom_ready() -> bool:
+    """True when the custom provider has a key, a base URL and a model name."""
+    return bool(_extra_keys.get(CUSTOM_PROVIDER) and _custom_base_url()
+                and _custom_model())
+
+
 # ── Provider routing ──────────────────────────────────────────────────────────
 
 def _provider_for(model: str) -> str:
@@ -1330,6 +1366,9 @@ def _keys_for(provider: str) -> "list[str]":
         return [""] if vertex_auth.enabled() else []
     if provider == "groq":
         return list(_groq_keys)
+    if provider == CUSTOM_PROVIDER:
+        # A custom provider is unusable without a base URL to send the request to.
+        return list(_extra_keys.get(CUSTOM_PROVIDER) or []) if _custom_base_url() else []
     if provider in PREFIXED_PROVIDERS:
         return list(_extra_keys[provider])
     if provider == "ollama":
@@ -1882,12 +1921,14 @@ def _active_key() -> str:
 
 
 def has_llm_credentials() -> bool:
-    """True when at least one LLM path is configured (Groq key, Gemini key, or Vertex
-    ADC). Offline mode needs no cloud credential — a local Ollama model is enough."""
+    """True when at least one LLM path is configured (Groq key, Gemini key, Vertex
+    ADC, or a provider key). Offline mode needs no cloud credential — a local Ollama
+    model is enough."""
     if provider_mode() == "offline":
         return True
-    return bool(_api_key or _gemini_key or vertex_auth.enabled()
-                or any(_extra_keys.values()))
+    extra = any(keys for name, keys in _extra_keys.items() if name != CUSTOM_PROVIDER)
+    return bool(_api_key or _gemini_key or vertex_auth.enabled() or extra
+                or _custom_ready())
 
 
 def needs_setup() -> bool:
@@ -1897,12 +1938,40 @@ def needs_setup() -> bool:
 
 
 def set_api_keys(updates: dict) -> None:
-    """Persist API keys to the secret store and refresh the in-memory copies."""
-    app_secrets.set_many(updates or {})
+    """Persist API keys to the secret store and refresh the in-memory copies.
+
+    Custom-provider connection details (base URL, model id) arrive in the same
+    settings payload but are stored in config.json; only the key is secret."""
+    global _selected_model
+    updates = dict(updates or {})
+    custom_changed = False
+    if "custom_base_url" in updates:
+        _config["custom_base_url"] = _normalize_base_url(updates.pop("custom_base_url"))
+        custom_changed = True
+    if "custom_model" in updates:
+        model = str(updates.pop("custom_model") or "").strip()
+        if model.lower().startswith(CUSTOM_PROVIDER + ":"):
+            model = model[len(CUSTOM_PROVIDER) + 1:]
+        _config["custom_model"] = model
+        custom_changed = True
+    if custom_changed:
+        _save_config(_config)
+    app_secrets.set_many(updates)
     _load_keys()
     # Saving keys is the user telling us they've fixed the cause — an escalated
     # bench from before must not keep a freshly-valid route benched for a day.
     quota.clear()
+    # Adding a custom provider's key (with a base URL and model) makes it the
+    # active model when the app was still on Auto/unset: the user just typed those
+    # three fields, so sending the next request there is what they expect.
+    if (custom_changed or "custom_api_key" in updates) and _custom_ready():
+        current = str(_selected_model or "").lower()
+        if current in ("", "auto") or _config.get("model_override") in (None, "", "auto"):
+            selected = _custom_model_ref()
+            _config["model_override"] = selected
+            _config["model"] = selected
+            _selected_model = selected
+            _save_config(_config)
 
 
 def remove_api_keys(names) -> "list[str]":
@@ -1982,6 +2051,8 @@ def get_sysinfo() -> dict:
         # Onboarding / Settings state — booleans only, never the keys themselves.
         "has_groq_key": bool(_api_key),
         "has_gemini_key": bool(_gemini_key),
+        "custom_base_url": _custom_base_url(),
+        "custom_model": _custom_model(),
         # How many credentials each provider has. Free-tier quota is metered per
         # key, so the count is the user's actual headroom — without it, multi-key
         # is invisible and there's no way to tell a saved second key took effect.
@@ -2599,9 +2670,16 @@ def _openai_request(route: "quota.Route", messages: list, max_tokens: int,
             payload.pop("temperature")
     else:
         payload["max_tokens"] = max_tokens
+    if route.provider == CUSTOM_PROVIDER:
+        base = _custom_base_url()
+        if not base:
+            raise RouteError("Custom provider has no base URL configured.")
+        url = f"{base}/chat/completions"
+    else:
+        url = f"{OPENAI_COMPAT[route.provider]}/chat/completions"
     headers = {"Authorization": f"Bearer {_credential(route)}",
                "Content-Type": "application/json"}
-    return f"{OPENAI_COMPAT[route.provider]}/chat/completions", headers, payload
+    return url, headers, payload
 
 
 def _retry_after(resp) -> "float | None":
