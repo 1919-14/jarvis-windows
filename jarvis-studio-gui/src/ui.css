@@ -8,7 +8,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 34px; padding: 0 14px; flex-shrink: 0; align-self: flex-start;
   border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
-  font-family: var(--body); font-size: 12.5px; font-weight: 500; letter-spacing: .2px;
+  font-family: var(--body); font-size: 12.5px; font-weight: 550; letter-spacing: .015em;
   color: var(--accent-soft);
   background: color-mix(in oklab, var(--accent) 10%, transparent);
   border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent);
@@ -54,7 +54,7 @@ select.field {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237fa7bd' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 11px center;
 }
-select.field option, select.field optgroup { background: #0b1520; color: #e7f8ff; }
+select.field option, select.field optgroup { background: #0c141e; color: #e6edf3; }
 .field-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .field-row > .field { flex: 1; }
 .field-label { display: block; font-size: 12px; font-weight: 500; color: var(--text-sec); margin-bottom: 6px; }

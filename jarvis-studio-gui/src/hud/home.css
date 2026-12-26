@@ -5,15 +5,16 @@
    and font are ironman.css. The panels that open on top are hud.css. */
 
 .home {
-  --h-bg: #0a0c10;
-  --h-card: #11151b;
-  --h-line: rgba(255, 255, 255, 0.07);
-  --h-line-2: rgba(255, 255, 255, 0.11);
-  --h-t1: #e8edf2;
-  --h-t2: #9ba6b2;
-  --h-t3: #67717c;
-  --h-r: 14px;
-  --h-r-s: calc(var(--h-r) * 0.65);
+  --h-bg: #070b11;
+  --h-card: #0d141d;
+  --h-card-2: #111a25;
+  --h-line: rgba(148, 163, 184, 0.12);
+  --h-line-2: rgba(148, 163, 184, 0.2);
+  --h-t1: #e6edf3;
+  --h-t2: #96a6b8;
+  --h-t3: #667588;
+  --h-r: 12px;
+  --h-r-s: calc(var(--h-r) * 0.58);
   --glow: 0.4;
   --im-glow: color-mix(in oklab, var(--ac) calc(var(--glow) * 55%), transparent);
   /* the overlays (hud.css) read these: neutral text instead of the old cyan-white */
@@ -38,13 +39,16 @@
 .home-bg::before, .home-bg::after { content: ""; position: absolute; inset: 0; }
 .home-bg::before {
   opacity: 0;
-  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0);
-  background-size: 24px 24px;
-  -webkit-mask-image: radial-gradient(65% 70% at 50% 42%, #000 15%, transparent 85%);
-          mask-image: radial-gradient(65% 70% at 50% 42%, #000 15%, transparent 85%);
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.16) 1px, transparent 0);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(70% 74% at 50% 42%, #000 10%, transparent 88%);
+          mask-image: radial-gradient(70% 74% at 50% 42%, #000 10%, transparent 88%);
 }
 .home-bg::after {
-  background: radial-gradient(38% 44% at 50% 42%, color-mix(in oklab, var(--ac) calc(var(--glow) * 25%), transparent), transparent 72%);
+  background:
+    radial-gradient(36% 42% at 50% 40%, color-mix(in oklab, var(--ac) calc(var(--glow) * 17%), transparent), transparent 72%),
+    linear-gradient(180deg, rgba(7, 11, 17, 0) 55%, rgba(4, 7, 11, 0.55) 100%);
 }
 .home--bg-grid .home-bg::before { opacity: 1; }
 .home--bg-minimal .home-bg::after { display: none; }
@@ -69,22 +73,30 @@
 .home-top {
   position: relative; z-index: 3;
   display: flex; align-items: center; gap: 14px;
-  height: 56px; padding: 0 14px 0 20px;
+  height: 58px; padding: 0 14px 0 20px;
   border-bottom: 1px solid var(--h-line);
-  background: rgba(10, 12, 16, 0.72);
-  backdrop-filter: blur(14px);
+  background: rgba(7, 11, 17, 0.78);
+  backdrop-filter: blur(16px) saturate(120%);
+}
+.home-top::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ac) 35%, transparent) 22%, transparent 55%);
+  pointer-events: none;
 }
 .home-brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .home-logo {
-  width: 20px; height: 20px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, color-mix(in oklab, white 70%, var(--ac)) 0%, var(--ac) 45%,
-              color-mix(in oklab, var(--ac) 40%, #000) 100%);
-  box-shadow: 0 0 14px color-mix(in oklab, var(--ac) min(100%, calc(var(--glow) * 112%)), transparent);
+  width: 22px; height: 22px; border-radius: 7px;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in oklab, white 80%, var(--ac)) 0 18%, transparent 22%),
+    conic-gradient(from 210deg, var(--ac), color-mix(in oklab, var(--ac) 25%, #0b1118), var(--ac2), var(--ac));
+  box-shadow: 0 0 16px color-mix(in oklab, var(--ac) min(100%, calc(var(--glow) * 100%)), transparent),
+              inset 0 0 0 1px rgba(255,255,255,0.14);
 }
-.home-name { font-size: 15px; font-weight: 650; letter-spacing: 0.06em; }
+.home-name { font-family: var(--disp); font-size: 13.5px; font-weight: 700; letter-spacing: 0.18em; }
 .home-conn {
   display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; margin-left: 4px;
-  border-radius: calc(var(--h-r) * 2); border: 1px solid var(--h-line); font-size: 11.5px; color: var(--h-t3);
+  border-radius: 999px; border: 1px solid var(--h-line); background: rgba(255,255,255,0.02);
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--h-t3);
 }
 .home-conn::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ff6b7a; }
 .home-conn.is-on::before { background: #3ddc97; box-shadow: 0 0 6px rgba(61, 220, 151, 0.6); }
@@ -96,9 +108,12 @@
   transition: background 0.15s, color 0.15s;
 }
 .home-nav-btn svg { color: var(--h-t3); transition: color 0.15s; }
-.home-nav-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--h-t1); }
+.home-nav-btn:hover { background: rgba(148, 163, 184, 0.07); color: var(--h-t1); }
 .home-nav-btn:hover svg { color: var(--h-t2); }
-.home-nav-btn.is-on { background: rgba(255, 255, 255, 0.08); color: var(--h-t1); }
+.home-nav-btn.is-on {
+  background: color-mix(in oklab, var(--ac) 9%, rgba(148,163,184,0.05));
+  color: var(--h-t1); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ac) 18%, transparent);
+}
 .home-nav-btn.is-on svg { color: var(--ac); }
 .home-nav-btn:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
 .home-tools { margin-left: auto; flex-shrink: 0; }
@@ -146,16 +161,23 @@
 
 /* ── hero: clock, status, last reply, ask box ── */
 .hero-clock { text-align: center; }
-.hero-greet { font-size: 14px; font-weight: 500; color: var(--h-t2); }
+.hero-greet {
+  font-family: var(--mono); font-size: 10.5px; font-weight: 400; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--h-t3);
+}
 .hero-time {
-  font-size: clamp(44px, 7.2vh, 70px); font-weight: 300; line-height: 1.08;
-  letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--h-t1);
+  font-size: clamp(44px, 7.2vh, 68px); font-weight: 300; line-height: 1.08;
+  letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--h-t1);
+  text-shadow: 0 0 34px color-mix(in oklab, var(--ac) 12%, transparent);
 }
 .hero-time span { margin-left: 0.25em; font-size: 0.3em; font-weight: 500; letter-spacing: 0; color: var(--h-t2); }
-.hero-date { font-size: 13.5px; color: var(--h-t3); }
+.hero-date { font-size: 12.5px; color: var(--h-t3); letter-spacing: 0.01em; }
 
-.hero-status { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; max-width: 520px; }
-.hero-title { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+.hero-status { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; max-width: 520px; }
+.hero-title {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600;
+  letter-spacing: 0.02em; color: var(--h-t1);
+}
 .hero-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--h-t3); }
 .hero-title--listening .hero-dot, .hero-title--speaking .hero-dot { background: var(--ac); box-shadow: 0 0 8px var(--ac); animation: blink 1s ease-in-out infinite; }
 .hero-title--thinking .hero-dot { background: var(--ac2); animation: blink 0.8s ease-in-out infinite; }
@@ -163,12 +185,13 @@
 .hero-hint { font-size: 13px; color: var(--h-t3); line-height: 1.5; }
 
 .hero-reply {
-  width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 6px;
+  width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 7px;
   padding: 14px 16px; border-radius: var(--h-r); text-align: left; cursor: pointer;
-  background: rgba(255, 255, 255, 0.035); border: 1px solid var(--h-line);
-  color: inherit; font: inherit; transition: background 0.15s, border-color 0.15s;
+  background: linear-gradient(180deg, rgba(255,255,255,0.035), transparent), var(--h-card);
+  border: 1px solid var(--h-line);
+  color: inherit; font: inherit; transition: background 0.15s, border-color 0.15s, transform 0.15s;
 }
-.hero-reply:hover { background: rgba(255, 255, 255, 0.055); border-color: var(--h-line-2); }
+.hero-reply:hover { background: linear-gradient(180deg, rgba(255,255,255,0.05), transparent), var(--h-card-2); border-color: var(--h-line-2); }
 .hero-reply:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
 .hero-reply-q { font-size: 12.5px; color: var(--h-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hero-reply-a {
@@ -183,8 +206,10 @@
 .ask {
   width: 100%; max-width: 560px; height: 54px; flex-shrink: 0;
   display: flex; align-items: center; gap: 4px; padding: 0 7px 0 18px;
-  border-radius: calc(var(--h-r) + 2px); background: var(--h-card); border: 1px solid var(--h-line-2);
-  box-shadow: 0 14px 34px -16px rgba(0, 0, 0, 0.7);
+  border-radius: calc(var(--h-r) + 2px);
+  background: linear-gradient(180deg, rgba(255,255,255,0.03), transparent), var(--h-card);
+  border: 1px solid var(--h-line-2);
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.035);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .ask:focus-within {
@@ -305,20 +330,25 @@ html[data-window-visible="false"] *::after {
 /* ── cards ── */
 .wd {
   flex-shrink: 0; border-radius: var(--h-r);
-  background: var(--h-card); border: 1px solid var(--h-line);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.025) inset;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 42%), var(--h-card);
+  border: 1px solid var(--h-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 28px -22px rgba(0, 0, 0, 0.9);
+  transition: border-color 0.18s;
 }
+.wd:hover { border-color: var(--h-line-2); }
 .wd-hd {
-  display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 12px 0 12px;
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 0 12px 0 13px;
   border: none; border-radius: var(--h-r); background: none; cursor: pointer; text-align: left;
   color: inherit; font: inherit;
 }
 .wd-hd:focus-visible { outline: 2px solid var(--ac); outline-offset: -2px; }
 .wd-ico {
-  display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--h-r-s);
-  background: rgba(255, 255, 255, 0.05); color: var(--h-t2);
+  display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0; border-radius: var(--h-r-s);
+  background: color-mix(in oklab, var(--ac) 9%, rgba(148, 163, 184, 0.06));
+  color: color-mix(in oklab, var(--ac) 72%, var(--h-t1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ac) 16%, transparent);
 }
-.wd-title { flex-shrink: 0; font-size: 13.5px; font-weight: 600; color: var(--h-t1); }
+.wd-title { flex-shrink: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.075em; text-transform: uppercase; color: var(--h-t2); }
 .wd-meta {
   flex: 1; min-width: 0; text-align: right; font-size: 12px; color: var(--h-t3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
