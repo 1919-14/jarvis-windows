@@ -1240,6 +1240,26 @@ kbd {
 .kc-foot { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
 .kc-foot b { color: var(--text-sec); font-weight: 500; user-select: text; }
 
+/* Custom provider card (Settings ▸ API Keys) */
+.kc--custom { grid-column: 1 / -1; gap: 12px; }
+.kc-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.kc-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.kc-label {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.kc-input, .kc-select {
+  width: 100%; min-width: 0; background: var(--bg-surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); color: var(--text-pri); padding: 8px 10px;
+  font-size: 12px; font-family: var(--mono); outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.kc-input:focus, .kc-select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.kc-cols .kc-field { align-items: stretch; }
+.kc-foot--row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.kc-foot--row .btn { flex-shrink: 0; }
+
 /* Checkbox → switch inside Settings */
 .settings-check input.sw {
   appearance: none; -webkit-appearance: none; flex-shrink: 0;
@@ -1260,6 +1280,7 @@ kbd {
   .sx-link { width: auto; white-space: nowrap; }
   .sx-link--on::before, .sx-kbd { display: none; }
   .kc-grid { grid-template-columns: 1fr; }
+  .kc-cols { grid-template-columns: 1fr; }
 }
 
 /* ── Global feel: tactile presses, visible keyboard focus, a save toast ──── */

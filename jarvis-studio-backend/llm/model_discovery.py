@@ -168,6 +168,8 @@ def _cred_hash() -> str:
         gb._api_key or "",
         gb._gemini_key or "",
         "vertex" if vertex_auth.enabled() else "",
+        gb._custom_base_url(),
+        gb._custom_model(),
         ollama,
         *("|".join(gb._extra_keys.get(p) or []) for p in gb.PREFIXED_PROVIDERS),
     ]
@@ -228,10 +230,12 @@ async def refresh(force: bool = False) -> list:
             opts = [{"value": v, "label": l} for v, l in _GROQ_CURATED]
         groups.append({"label": "Groq (cloud · fallback)", "opts": opts})
 
-    # ── NVIDIA / Mistral / OpenRouter ── OpenAI-compatible; ids get a provider
-    # prefix because these catalogs overlap each other and Groq's.
+    # ── NVIDIA / Mistral / OpenRouter / custom ── OpenAI-compatible; ids get a
+    # provider prefix because these catalogs overlap each other and Groq's.
     caps: dict = {}
     for provider in gb.PREFIXED_PROVIDERS:
+        if provider == gb.CUSTOM_PROVIDER:
+            continue
         keys = gb._extra_keys.get(provider) or []
         if not keys:
             continue
@@ -266,6 +270,17 @@ async def refresh(force: bool = False) -> list:
         opts.sort(key=lambda o: o["value"])
         if opts:
             groups.append({"label": _EXTRA_LABELS[provider], "opts": opts})
+
+    # ── Custom OpenAI-compatible provider (TokenRouter, LM Studio, vLLM, ...) ──
+    if gb._custom_ready():
+        custom_model = gb._custom_model()
+        custom_ref = gb._custom_model_ref()
+        host = re.sub(r"^https?://", "", gb._custom_base_url()).split("/", 1)[0]
+        groups.append({
+            "label": f"Custom ({host})",
+            "opts": [{"value": custom_ref, "label": custom_model}],
+        })
+        caps.setdefault(custom_ref, {"tools": True})
 
     # ── Local (Ollama · offline) ── only when the local server is reachable.
     try:

@@ -4165,6 +4165,7 @@ async def handle_set_config(data) -> None:
     from llm.groq_bridge import PREFIXED_PROVIDERS
     llm_keys = {"groq_api_key", "gemini_api_key"} | {f"{p}_api_key" for p in PREFIXED_PROVIDERS}
     key_updates = {k: data[k] for k in (*llm_keys,
+                                        "custom_base_url", "custom_model",
                                         "picovoice_key", "spotify_client_id",
                                         "spotify_client_secret", "spotify_redirect_uri",
                                         "elevenlabs_api_key", "google_maps_key",
@@ -4279,7 +4280,7 @@ async def handle_set_config(data) -> None:
     # If a model-relevant credential changed, re-discover the available models in
     # the background and re-broadcast (the newly-added key's models then appear in
     # the dropdown). Off the save round-trip so Settings still closes instantly.
-    if ((llm_keys | {"provider_mode"}) & set(data)) or remove \
+    if ((llm_keys | {"provider_mode", "custom_base_url", "custom_model"}) & set(data)) or remove \
             or "ollama_url" in data:
         _track_task(_refresh_models(force=True), "model discovery refresh")
 

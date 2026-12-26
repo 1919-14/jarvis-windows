@@ -846,6 +846,89 @@ const ALL_KEYS = [...LLM_PROVIDERS, ...SERVICE_KEYS];
 
 const TAG_LABEL = { free: "Free tier", paid: "Paid" };
 
+// One-form presets for the custom OpenAI-compatible provider card. Choosing a preset
+// only fills the base URL; the model id and key always stay in the user's hands.
+const CUSTOM_PRESETS = [
+  { id: "tokenrouter", name: "TokenRouter", base: "https://api.tokenrouter.com/v1",
+    ph: "deepseek/deepseek-v4.1-flash-1214-free",
+    note: "Any model on your TokenRouter account works — paste its exact model id." },
+  { id: "lmstudio", name: "LM Studio (local)", base: "http://localhost:1234/v1",
+    ph: "local-model", note: "Local OpenAI-compatible server; no request leaves this PC." },
+  { id: "custom", name: "Custom / Other", base: "",
+    ph: "provider/model-name", note: "Any OpenAI-compatible /chat/completions endpoint." },
+];
+const presetById = (id) => CUSTOM_PRESETS.find((p) => p.id === id) || CUSTOM_PRESETS[CUSTOM_PRESETS.length - 1];
+
+function CustomProviderCard({ sysInfo, preset, setPreset, base, setBase, model, setModel,
+  apiKey, setApiKey, onSave }) {
+  const [show, setShow] = useState(false);
+  const p = presetById(preset);
+  const configured = !!sysInfo.has_custom_key && !!sysInfo.custom_base_url && !!sysInfo.custom_model;
+  const pending = apiKey.trim() !== ""
+    || base.trim() !== String(sysInfo.custom_base_url || "")
+    || model.trim() !== String(sysInfo.custom_model || "");
+  const status = pending ? "Unsaved" : configured ? "Connected" : "Not set";
+  const pickPreset = (id) => {
+    setPreset(id);
+    const next = presetById(id);
+    if (next.base) setBase(next.base);
+  };
+  return (
+    <div className={`kc kc--custom${configured ? " kc--on" : ""}${pending ? " kc--pending" : ""}`}>
+      <div className="kc-hd">
+        <span className="kc-dot" aria-hidden />
+        <span className="kc-name">Custom provider (OpenAI-compatible)</span>
+        <span className="kc-tag kc-tag--free">Flexible</span>
+        <span className="kc-status">{status}</span>
+      </div>
+      <div className="kc-cols">
+        <label className="kc-col">
+          <span className="kc-label">Provider preset</span>
+          <select className="kc-select" value={preset} onChange={(e) => pickPreset(e.target.value)}
+                  aria-label="Custom provider preset">
+            {CUSTOM_PRESETS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="kc-col">
+          <span className="kc-label">Base URL</span>
+          <input className="kc-input" type="url" value={base} spellCheck={false} autoComplete="off"
+                 onChange={(e) => setBase(e.target.value)} placeholder="https://api.example.com/v1"
+                 aria-label="Custom provider base URL" />
+        </label>
+        <label className="kc-col">
+          <span className="kc-label">Model name</span>
+          <input className="kc-input" type="text" value={model} spellCheck={false} autoComplete="off"
+                 onChange={(e) => setModel(e.target.value)} placeholder={p.ph}
+                 aria-label="Custom provider model name" />
+        </label>
+        <label className="kc-col">
+          <span className="kc-label">API key</span>
+          <span className="kc-field">
+            <input className="kc-input" type={show ? "text" : "password"} value={apiKey}
+                   spellCheck={false} autoComplete="off" onChange={(e) => setApiKey(e.target.value)}
+                   placeholder={sysInfo.has_custom_key ? "Paste to replace" : "sk-…"}
+                   aria-label="Custom provider API key" />
+            <button type="button" className="btn btn--ghost btn--icon" onClick={() => setShow(!show)}
+                    title={show ? "Hide what you typed" : "Show what you typed"} aria-pressed={show}>
+              <Icon name={show ? "eyeOff" : "eye"} size={15} />
+            </button>
+          </span>
+        </label>
+      </div>
+      <div className="kc-foot kc-foot--row">
+        <span>{p.note} Requests go to <b>{base.trim() ? `${base.trim().replace(/\/+$/, "")}/chat/completions` : "…/chat/completions"}</b>.
+          Saving with the fields filled selects this model as JARVIS&apos;s active model.</span>
+        {sysInfo.has_custom_key && (
+          <ConfirmButton className="btn btn--danger" title="Delete the saved custom provider key"
+                         onConfirm={() => { onSave({ remove_keys: ["custom_api_key"] }); setApiKey(""); }}>
+            Remove
+          </ConfirmButton>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function KeyCard({ p, sysInfo, value, onChange, onSave }) {
   const [show, setShow] = useState(false);
   const configured = !!sysInfo[p.has];
@@ -893,7 +976,7 @@ function KeyCard({ p, sysInfo, value, onChange, onSave }) {
 
 const PROVIDER_MODES = [
   { id: "vertex", title: "Vertex AI", icon: "spark", desc: "Gemini on your Google Cloud credits, through your gcloud login." },
-  { id: "gemini", title: "API keys", icon: "key", desc: "Gemini, Groq and every provider you've added a key for." },
+  { id: "gemini", title: "API keys", icon: "key", desc: "Gemini, Groq, a custom OpenAI-compatible provider and any other key you've added." },
   { id: "offline", title: "Offline", icon: "monitor", desc: "A local Ollama model only — no internet, no cloud." },
 ];
 
@@ -904,7 +987,7 @@ const SECTIONS = [
   { id: "ai", label: "Intelligence", icon: "spark", desc: "Where JARVIS thinks, and with which model.",
     words: "provider model llm vertex gemini offline ollama auto image" },
   { id: "keys", label: "API Keys", icon: "key", desc: "Credentials for model providers and services. Stored on this PC only.",
-    words: "api keys groq gemini nvidia openrouter mistral claude anthropic openai gpt grok xai meta llama elevenlabs maps tavily web search credentials" },
+    words: "api keys groq gemini nvidia openrouter mistral claude anthropic openai gpt grok xai meta llama custom tokenrouter base url openai compatible provider elevenlabs maps tavily web search credentials" },
   { id: "routing", label: "Routing & Quota", icon: "route", desc: "How requests are spread across your models and keys.",
     words: "smart routing rank tiers quota rate limit benched free" },
   { id: "autopilot", label: "Autopilot", icon: "cursor", desc: "Agent mode, and the operator that drives the browser and desktop for multi-step tasks.",
@@ -978,6 +1061,13 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
   const [dirs, setDirs]   = useState(sysInfo.allowed_dirs ?? []);
   const [storageDir, setStorageDir] = useState(sysInfo.storage_dir ?? "");
   const [keys, setKeys] = useState({});   // key name -> text typed this session
+  const [customPreset, setCustomPreset] = useState(() => {
+    const b = String(sysInfo.custom_base_url || "").toLowerCase();
+    return b.includes("tokenrouter") ? "tokenrouter" : b.includes("localhost:1234") ? "lmstudio" : "custom";
+  });
+  const [customBase, setCustomBase] = useState(sysInfo.custom_base_url ?? "");
+  const [customModel, setCustomModel] = useState(sysInfo.custom_model ?? "");
+  const [customKey, setCustomKey] = useState("");
   const [sysAlerts, setSysAlerts] = useState(!!sysInfo.system_alerts);
   const [hb, setHb] = useState({
     enabled: !!sysInfo.heartbeat?.enabled,
@@ -1025,6 +1115,8 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
     devices: phoneAndPc,
     task_tier: taskTier === "auto" ? "" : taskTier,
     provider_mode: providerMode,
+    custom_base_url: customBase.trim(),
+    custom_model: customModel.trim(),
   };
   // Offline-only fields — sent just for the offline edition so switching modes
   // doesn't trigger needless model re-discovery.
@@ -1037,10 +1129,20 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
     const v = (keys[p.key] || "").trim();
     if (v) cfg[p.key] = v;
   }
+  if (customKey.trim()) cfg.custom_api_key = customKey.trim();
+  // Typing/saving the custom provider (base + model + key) selects it as the active
+  // model — the user just configured it and expects the next request to use it.
+  const customReady = !!(customBase.trim() && customModel.trim()
+    && (customKey.trim() || sysInfo.has_custom_key));
+  const customEdited = customBase.trim() !== String(sysInfo.custom_base_url || "")
+    || customModel.trim() !== String(sysInfo.custom_model || "")
+    || customKey.trim() !== "";
+  if (customEdited && customReady) cfg.model_override = `custom:${customModel.trim()}`;
   const snapshot = JSON.stringify(cfg);
   const [initial] = useState(snapshot);
   const dirty = snapshot !== initial;
-  const pendingKeys = ALL_KEYS.filter((p) => (keys[p.key] || "").trim()).length;
+  const pendingKeys = ALL_KEYS.filter((p) => (keys[p.key] || "").trim()).length
+    + (customKey.trim() ? 1 : 0);
 
   const handleSave = () => {
     onSave(cfg);
@@ -1073,7 +1175,9 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
 
   const geminiSelected = isGemini(model);
   const nativeAudio = /native-audio/.test(model);
-  const llmConnected = LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length + (sysInfo.vertex ? 1 : 0);
+  const connectedProviders = LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length
+    + (sysInfo.has_custom_key ? 1 : 0);
+  const llmConnected = connectedProviders + (sysInfo.vertex ? 1 : 0);
   const benched = (sysInfo.quota?.benched || []).length;
   const mcpServers = mcpState?.servers || [];
   const mcpFailed = mcpServers.filter((s) => s.status === "failed").length;
@@ -1091,7 +1195,7 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
   const ttsOpt = TTS_OPTS.find((o) => o.value === tts);
   const providerStatus = {
     vertex: sysInfo.vertex ? ["ADC detected", "ok"] : ["Not signed in", "warn"],
-    gemini: [`${LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length} providers`, LLM_PROVIDERS.some((p) => sysInfo[p.has]) ? "ok" : "warn"],
+    gemini: [`${connectedProviders} providers`, connectedProviders ? "ok" : "warn"],
     offline: localOpts.length ? [`${localOpts.length} local model${localOpts.length === 1 ? "" : "s"}`, "ok"] : ["No local models", "off"],
   };
 
@@ -1264,13 +1368,16 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
               )}
               <div className="sx-group">
                 Language models
-                <span>{LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length} of {LLM_PROVIDERS.length} connected</span>
+                <span>{connectedProviders} of {LLM_PROVIDERS.length + 1} connected</span>
               </div>
               <div className="kc-grid">
                 {LLM_PROVIDERS.map((p) => (
                   <KeyCard key={p.id} p={p} sysInfo={sysInfo} value={keys[p.key] || ""} onSave={onSave}
                            onChange={(v) => setKeys((k) => ({ ...k, [p.key]: v }))} />
                 ))}
+                <CustomProviderCard sysInfo={sysInfo} preset={customPreset} setPreset={setCustomPreset}
+                  base={customBase} setBase={setCustomBase} model={customModel} setModel={setCustomModel}
+                  apiKey={customKey} setApiKey={setCustomKey} onSave={onSave} />
               </div>
               <div className="sx-group">Services</div>
               <div className="kc-grid">
