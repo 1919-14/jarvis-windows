@@ -178,7 +178,7 @@ export function useWebSocket(view = "main") {
           }
           case "response":
             // Non-streamed reply (startup greeting, proactive alerts).
-            setMessages(prev => [...prev, { role: "jarvis", text: msg.data, actions: [], id: Date.now() + Math.random() }]);
+            setMessages(prev => [...prev, { role: "jarvis", text: msg.data, actions: [], thinking: "", id: Date.now() + Math.random() }]);
             break;
           case "history":
             // Restored conversation from last session. Only apply when the log is
@@ -187,7 +187,7 @@ export function useWebSocket(view = "main") {
               setMessages([]);
             } else if (Array.isArray(msg.data) && msg.data.length) {
               setMessages(prev => prev.length ? prev : msg.data.map((m, i) => ({
-                role: m.role, text: m.text, actions: [], id: `hist_${i}` })));
+                role: m.role, text: m.text, actions: [], thinking: m.thinking || "", id: `hist_${i}` })));
             }
             break;
           case "conversations":
@@ -204,7 +204,7 @@ export function useWebSocket(view = "main") {
             // Reopened an archived chat — replace the visible log unconditionally
             // (unlike "history", which only fills an empty log on reconnect).
             setMessages(Array.isArray(msg.data)
-              ? msg.data.map((m, i) => ({ role: m.role, text: m.text, actions: [], id: `conv_${i}` }))
+              ? msg.data.map((m, i) => ({ role: m.role, text: m.text, actions: [], thinking: m.thinking || "", id: `conv_${i}` }))
               : []);
             break;
           case "stream_start": {
@@ -213,7 +213,19 @@ export function useWebSocket(view = "main") {
             const sid = msg.data?.sid;
             setMessages(prev => prev.some(m => m.id === sid)
               ? prev
-              : [...prev, { role: "jarvis", text: "", actions: [], streaming: true, finalized: false, id: sid }]);
+              : [...prev, { role: "jarvis", text: "", actions: [], thinking: "", streaming: true, finalized: false, id: sid }]);
+            break;
+          }
+          case "stream_thinking": {
+            // Reasoning models stream their chain of thought separately from the
+            // answer (never spoken). Keep it on the message for the collapsible
+            // thinking panel; deltas carry the cumulative text.
+            const sid = msg.data?.sid;
+            if (sid == null) break;
+            const thinking = msg.data.text || "";
+            setMessages(prev => prev.some(m => m.id === sid)
+              ? prev.map(m => m.id === sid ? { ...m, thinking } : m)
+              : [...prev, { role: "jarvis", text: "", actions: [], thinking, streaming: true, finalized: false, id: sid }]);
             break;
           }
           case "stream_delta": {
@@ -223,8 +235,8 @@ export function useWebSocket(view = "main") {
             // before its stream_start, or after a mid-stream reset cleared it),
             // create it instead of dropping the text on the floor.
             setMessages(prev => prev.some(m => m.id === sid)
-              ? prev.map(m => (m.id === sid && !m.finalized) ? { ...m, text: msg.data.text } : m)
-              : [...prev, { role: "jarvis", text: msg.data.text, actions: [], streaming: true, finalized: false, id: sid }]);
+              ? prev.map(m => (m.id === sid && !m.finalized) ? { ...m, thinking: m.thinking || "", text: msg.data.text } : m)
+              : [...prev, { role: "jarvis", text: msg.data.text, actions: [], thinking: "", streaming: true, finalized: false, id: sid }]);
             break;
           }
           case "response_end": {
@@ -233,11 +245,12 @@ export function useWebSocket(view = "main") {
             // matches sid (missed/deduped start, reset mid-stream, reordering).
             const sid = msg.data?.sid;
             if (sid == null) break;
+            const finalThinking = msg.data.thinking;
             setMessages(prev => prev.some(m => m.id === sid)
               ? prev.map(m => m.id === sid
-                  ? { ...m, text: msg.data.text, actions: msg.data.actions || [], streaming: false, finalized: true }
+                  ? { ...m, text: msg.data.text, actions: msg.data.actions || [], thinking: finalThinking ?? m.thinking ?? "", streaming: false, finalized: true }
                   : m)
-              : [...prev, { role: "jarvis", text: msg.data.text, actions: msg.data.actions || [], streaming: false, finalized: true, id: sid }]);
+              : [...prev, { role: "jarvis", text: msg.data.text, actions: msg.data.actions || [], thinking: finalThinking || "", streaming: false, finalized: true, id: sid }]);
             break;
           }
           case "agent_message":

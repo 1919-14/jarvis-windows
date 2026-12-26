@@ -71,6 +71,7 @@ SYSINFO = {
     "has_custom_key": True, "custom_key_count": 1,
     "custom_base_url": "https://api.tokenrouter.com/v1",
     "custom_model": CUSTOM_MODEL,
+    "custom_reasoning_effort": "high",
     "routing": {"ranked": 0, "in_progress": False},
     "quota": {"benched": []},
     "vertex": False, "provider_mode": "gemini",
@@ -122,7 +123,10 @@ NETINFO = {"localIp": "192.168.1.24", "publicIp": "203.0.113.42",
 DEMO_HISTORY = [
     {"role": "user", "text": "What's on my agenda today?"},
     {"role": "jarvis", "text": "You have three items today: a design review with the team at 9:30, "
-     "the JARVIS v0.4.0 release at 13:00, and an evening run at 18:30."},
+     "the JARVIS v0.4.0 release at 13:00, and an evening run at 18:30.",
+     "thinking": "The user wants today's agenda. There are three items: the 9:30 design review "
+     "is marked as happening now, the v0.4.0 release is at 13:00, and the evening run is at 18:30. "
+     "I'll list them in time order and keep the reply concise."},
 ]
 
 COMMANDS = [
@@ -273,12 +277,17 @@ async def capture(out_dir: Path, with_server: bool):
             await orb.screenshot(path=str(out_dir / "orb-speaking.png"))
             print("saved docs/orb-speaking.png")
 
-            # 3. Conversation overlay with the demo exchange.
+            # 3. Conversation overlay with the demo exchange and collapsed reasoning panel.
             await page.locator('.home-nav-btn[title="Chat"]').click()
             await page.wait_for_selector(".chatov.open", timeout=5000)
             await page.wait_for_timeout(500)
             await page.screenshot(path=str(out_dir / "chat.png"))
             print("saved docs/chat.png")
+            # Open the collapsible reasoning panel to show the streamed chain of thought.
+            await page.locator(".cmsg-think-hd").first.click()
+            await page.wait_for_timeout(300)
+            await page.screenshot(path=str(out_dir / "thinking.png"))
+            print("saved docs/thinking.png")
             await page.locator('button[aria-label="Close conversation"]').click()
             await page.wait_for_timeout(400)
 

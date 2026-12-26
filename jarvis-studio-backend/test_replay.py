@@ -29,7 +29,7 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
         palettes, specs, said, shown = [], [], [], []
 
         async def fake_stream_route(route, messages, max_tokens, temperature, text,
-                                    use_tools, tool_sink):
+                                    use_tools, tool_sink, **kw):
             palettes.append({d["name"] for d in lt.turn_declarations()})
             step = script.pop(0) if script else "(the fixture ran out of model replies)"
             if isinstance(step, str):

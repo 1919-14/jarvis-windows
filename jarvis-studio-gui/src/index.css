@@ -1252,6 +1252,8 @@ kbd {
 .kc--custom { grid-column: 1 / -1; gap: 12px; }
 .kc-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .kc-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.kc-col--wide { grid-column: 1 / -1; }
+.kc-hint { font-size: 10.5px; color: var(--text-muted); line-height: 1.35; }
 .kc-label {
   font-family: var(--mono); font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase;
   color: var(--text-muted);

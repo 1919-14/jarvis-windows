@@ -34,6 +34,7 @@ as Bearer tokens but accepted as ``?key=``). Only a genuine OAuth2 access token
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from typing import AsyncGenerator, Optional
@@ -275,10 +276,21 @@ def _body(messages: list, max_tokens: int, temperature: float,
 
 def _extract_text(data: dict, strip: bool = True) -> str:
     """A reply's text. A streamed chunk keeps its edges (strip=False): stripping each
-    one glued words across chunk boundaries ("Ican't", "yourcomputer")."""
+    one glued words across chunk boundaries ("Ican't", "yourcomputer"). Thought parts
+    (Gemini ``"thought": true``) are excluded from the answer."""
     try:
         parts = data["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts)
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        return text.strip() if strip else text
+    except (KeyError, IndexError, TypeError):
+        return ""
+
+
+def _extract_thinking(data: dict, strip: bool = False) -> str:
+    """Reasoning/thought-summary text from Gemini ``"thought": true`` parts."""
+    try:
+        parts = data["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if p.get("thought"))
         return text.strip() if strip else text
     except (KeyError, IndexError, TypeError):
         return ""
@@ -419,12 +431,14 @@ async def gemini_stream(messages: list, model: str, api_key: str,
                         temperature: float = 0.7,
                         thinking_budget: "Optional[int]" = None,
                         tools: "Optional[list]" = None,
-                        tool_sink: "Optional[list]" = None) -> AsyncGenerator:
+                        tool_sink: "Optional[list]" = None,
+                        on_thinking=None) -> AsyncGenerator:
     """Yield (delta, full) chunks, matching groq_bridge.stream_prompt.
 
     When ``tools`` are advertised, any ``functionCall`` the model emits is
     appended to ``tool_sink`` as ``{"id","name","args"}`` (ids synthesised, since
-    Gemini calls carry none). The text yield is unchanged."""
+    Gemini calls carry none). ``on_thinking`` (sync or async) receives thought
+    parts separately — they never enter the answer yield. The text yield is unchanged."""
     if not api_key and not vertex_auth.enabled():
         raise GeminiError("I'm not connected to Gemini yet — no API key is configured.")
     params, headers = await _request_auth(api_key)
@@ -455,6 +469,15 @@ async def gemini_stream(messages: list, model: str, api_key: str,
                     for fc in _extract_function_calls(obj):
                         tool_sink.append({"id": f"call_{len(tool_sink)}",
                                           "name": fc["name"], "args": fc["args"]})
+                if on_thinking:
+                    thought = _extract_thinking(obj)
+                    if thought:
+                        try:
+                            res = on_thinking(thought)
+                            if inspect.isawaitable(res):
+                                await res
+                        except Exception as exc:  # noqa: BLE001
+                            print(f"[Gemini] on_thinking failed: {exc}", flush=True)
                 delta = _extract_text(obj, strip=False)
                 if delta:
                     full += delta

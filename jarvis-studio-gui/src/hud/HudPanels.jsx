@@ -636,12 +636,49 @@ function AgentMessage({ m }) {
   );
 }
 
+// Reasoning models (DeepSeek, Gemini thinking, …) stream their chain of thought
+// separately from the answer. It appears above the reply in a collapsible panel,
+// auto-opens while thinking, folds away once the answer starts streaming, and can
+// be reopened with a click. It is never spoken aloud.
+function ThinkingBlock({ text, streaming, hasAnswer }) {
+  const ref = useRef(null);
+  const touched = useRef(false);
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const live = streaming && !hasAnswer;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || touched.current) return;
+    el.open = !hasAnswer;
+  }, [hasAnswer]);
+
+  const onToggle = (e) => {
+    if (e.nativeEvent?.isTrusted) touched.current = true;
+  };
+
+  return (
+    <details ref={ref} className={`cmsg-think${live ? " cmsg-think--live" : ""}`} onToggle={onToggle}>
+      <summary className="cmsg-think-hd">
+        <span className="cmsg-think-dot" aria-hidden />
+        <Icon name="memory" size={14} />
+        <span className="cmsg-think-title">{live ? "Thinking…" : "Reasoning"}</span>
+        <span className="cmsg-think-meta">{words} word{words === 1 ? "" : "s"}</span>
+        <Icon name="chevDown" size={14} className="cmsg-think-chev" />
+      </summary>
+      <div className="cmsg-think-body">{text}</div>
+    </details>
+  );
+}
+
 const ChatMessage = memo(function ChatMessage({ m, runAction, onCopy }) {
   if (m.role === "agents") return <AgentMessage m={m} />;
   const mine = m.role === "user";
   return (
     <div className={`cmsg cmsg--${mine ? "user" : "jarvis"}`}>
       <span className="cmsg-role">{mine ? "You" : "JARVIS"}</span>
+      {!mine && m.thinking && (
+        <ThinkingBlock text={m.thinking} streaming={!!m.streaming} hasAnswer={!!(m.text || "").trim()} />
+      )}
       <div className="cmsg-bubble">
         {mine
           ? m.text
@@ -856,7 +893,7 @@ export function ChatOverlay({ open, onClose, status, messages = [], onSend, onSt
           {messages.map((m) => (
             <ChatMessage key={m.id} m={m} runAction={runAction} onCopy={copy} />
           ))}
-          {status === "thinking" && (
+          {status === "thinking" && !messages.some((m) => m.streaming) && (
             <div className="cmsg cmsg--jarvis"><span className="cmsg-role">JARVIS</span>
               <div className="cmsg-bubble cmsg-typing"><i /><i /><i /></div></div>
           )}

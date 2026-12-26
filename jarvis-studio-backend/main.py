@@ -2120,6 +2120,7 @@ async def _stream_and_speak(prompt: str, record_history: bool = True,
     ("clicking element 3…"); the loop speaks only its final answer."""
     sid = f"{time.time()}"
     full_raw = ""
+    thinking_text = ""
     cursor = 0
     started = False
     speaking = False
@@ -2137,11 +2138,22 @@ async def _stream_and_speak(prompt: str, record_history: bool = True,
             consumer = asyncio.create_task(_drain_tts(tts_queue))
         tts_queue.put_nowait(sentence)
 
+    async def _on_thinking(chunk: str) -> None:
+        nonlocal thinking_text, started
+        if not chunk:
+            return
+        thinking_text += chunk
+        if not started:
+            await emit("stream_start", {"sid": sid})
+            started = True
+        await emit("stream_thinking", {"sid": sid, "text": thinking_text})
+
     try:
         await emit("status", "thinking")
         async for _delta, full_raw in stream_prompt(prompt, record_history=record_history,
                                                     slim=slim, tool_sink=tool_sink,
-                                                    task_tier=task_tier):
+                                                    task_tier=task_tier,
+                                                    on_thinking=_on_thinking):
             if _interrupted():
                 break
             if not started:
@@ -2168,7 +2180,8 @@ async def _stream_and_speak(prompt: str, record_history: bool = True,
             tail = (clean if leaky else disp[cursor:]).strip()
             if tail:
                 await _enqueue(tail)
-        await emit("response_end", {"sid": sid, "text": clean, "actions": []})
+        await emit("response_end", {"sid": sid, "text": clean, "actions": [],
+                                    "thinking": thinking_text})
     except Exception:
         if started:
             await emit("response_end", {"sid": sid, "text": _PIPELINE_FAIL_MSG, "actions": []})
@@ -3087,6 +3100,7 @@ async def _chat_turn(text: str, task_tier: str, agent: str = "chat",
     live_tools.force(groups)
     sid = f"{time.time()}"          # stream id so the UI can finalize idempotently
     full_raw = ""
+    thinking_text = ""
     cursor = 0
     started = False
     speaking = False
@@ -3101,6 +3115,18 @@ async def _chat_turn(text: str, task_tier: str, agent: str = "chat",
             await emit("status", "speaking")
             consumer = asyncio.create_task(_drain_tts(tts_queue))
         tts_queue.put_nowait(sentence)
+
+    async def _on_thinking(chunk: str) -> None:
+        # Reasoning is streamed in its own event for the collapsible panel in the
+        # chat; it is never enqueued for TTS and never becomes the visible answer.
+        nonlocal thinking_text, started
+        if not chunk:
+            return
+        thinking_text += chunk
+        if not started:
+            await emit("stream_start", {"sid": sid})
+            started = True
+        await emit("stream_thinking", {"sid": sid, "text": thinking_text})
 
     try:
         await emit("status", "thinking")
@@ -3119,7 +3145,8 @@ async def _chat_turn(text: str, task_tier: str, agent: str = "chat",
         # tools); the bridge keeps yielding (delta, full) text exactly as before.
         tool_sink: "list" = []
         async for _delta, full_raw in stream_prompt(text, tool_sink=tool_sink,
-                                                    task_tier=task_tier):
+                                                    task_tier=task_tier,
+                                                    on_thinking=_on_thinking):
             if _interrupted():          # user hit Stop — abort generation now
                 break
             if not started:
@@ -3142,7 +3169,8 @@ async def _chat_turn(text: str, task_tier: str, agent: str = "chat",
                 disp = _strip_reasoning(disp, quote_only=quote_only)
             if not started:
                 await emit("stream_start", {"sid": sid})
-            await emit("response_end", {"sid": sid, "text": disp, "actions": []})
+            await emit("response_end", {"sid": sid, "text": disp, "actions": [],
+                                        "thinking": thinking_text})
             return
 
         # A tool-only turn (the model called a function with no spoken preamble)
@@ -3217,7 +3245,8 @@ async def _chat_turn(text: str, task_tier: str, agent: str = "chat",
             await emit("stream_start", {"sid": sid})
 
         await emit("response_end", {"sid": sid, "text": clean,
-                                     "actions": _shown(immediate)})
+                                     "actions": _shown(immediate),
+                                     "thinking": thinking_text})
         await _apply_action_side_effects(immediate)
 
         for _v in vision:
@@ -4166,6 +4195,7 @@ async def handle_set_config(data) -> None:
     llm_keys = {"groq_api_key", "gemini_api_key"} | {f"{p}_api_key" for p in PREFIXED_PROVIDERS}
     key_updates = {k: data[k] for k in (*llm_keys,
                                         "custom_base_url", "custom_model",
+                                        "custom_reasoning_effort",
                                         "picovoice_key", "spotify_client_id",
                                         "spotify_client_secret", "spotify_redirect_uri",
                                         "elevenlabs_api_key", "google_maps_key",
@@ -4280,7 +4310,8 @@ async def handle_set_config(data) -> None:
     # If a model-relevant credential changed, re-discover the available models in
     # the background and re-broadcast (the newly-added key's models then appear in
     # the dropdown). Off the save round-trip so Settings still closes instantly.
-    if ((llm_keys | {"provider_mode", "custom_base_url", "custom_model"}) & set(data)) or remove \
+    if ((llm_keys | {"provider_mode", "custom_base_url", "custom_model",
+                     "custom_reasoning_effort"}) & set(data)) or remove \
             or "ollama_url" in data:
         _track_task(_refresh_models(force=True), "model discovery refresh")
 
