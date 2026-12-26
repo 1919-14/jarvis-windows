@@ -39,6 +39,7 @@ JARVIS is more than a chat box on your desktop. Speak or type a request, and it 
 |---|---|
 | 🎙️ **Voice** | Local openWakeWord detection, Groq Whisper transcription, Piper offline TTS, plus ElevenLabs / Google Chirp cloud voices and optional Gemini Live voice mode. |
 | 🧠 **Models** | Multi-provider key vault, model discovery, benchmark-based auto routing, quota-aware fallback ladder, offline Ollama mode, custom OpenAI-compatible providers. |
+| 💭 **Reasoning models** | DeepSeek / thinking models stream their chain of thought into a collapsible **Reasoning** panel in chat — never spoken aloud. Custom providers get a reasoning-effort selector (Off / Low / Medium / High, default **High** for DeepSeek). |
 | 🖥️ **Automation** | Browser autopilot, desktop control with consent gate, screenshots, recording, file actions, power/volume control, Android TV. |
 | 📱 **Companion** | Paired phone tasks, shared memory between phone and PC, read-only PC tools on the phone, file/link hand-off both ways. |
 | 💬 **Channels** | HUD, voice, WhatsApp, paired phone — all routed through the same local pipeline. |
@@ -46,11 +47,11 @@ JARVIS is more than a chat box on your desktop. Speak or type a request, and it 
 
 ## Screenshots
 
-| Aurora character (speaking) | Chat overlay |
+| Aurora character (speaking) | Chat overlay + collapsible reasoning |
 |---|---|
-| <img src="docs/orb-speaking.png" alt="Aurora character with animated speaking mouth" width="230" /> | <img src="docs/chat.png" alt="Conversation overlay" width="520" /> |
+| <img src="docs/orb-speaking.png" alt="Aurora character with animated speaking mouth" width="230" /> | <img src="docs/thinking.png" alt="Conversation with expanded reasoning panel" width="520" /> |
 
-**Settings → API Keys → Custom provider**
+**Settings → API Keys → Custom provider** (base URL, model, reasoning effort, API key)
 
 ![Custom OpenAI-compatible provider card](docs/custom-provider.png)
 
@@ -81,7 +82,8 @@ Open **Settings → API Keys** to add any of these keys:
 1. Open **Settings → API Keys**.
 2. In **Custom provider (OpenAI-compatible)** pick a preset (for example **TokenRouter**, base URL `https://api.tokenrouter.com/v1`) or enter your own base URL.
 3. Enter the exact model id (for example `deepseek/deepseek-v4.1-flash-1214-free`) and your API key.
-4. Press **Save changes**. JARVIS stores the base URL and model in `config.json`, stores the key in `secrets.json`, discovers the model, and selects it as the active model.
+4. Choose a **Reasoning effort** — `Off`, `Low`, `Medium` or `High`. DeepSeek models default to **High**; plain chat models default to off.
+5. Press **Save changes**. JARVIS stores the base URL, model and reasoning effort in `config.json`, stores the key in `secrets.json`, discovers the model, and selects it as the active model.
 
 Requests are sent to:
 
@@ -90,6 +92,8 @@ POST {base_url}/chat/completions
 Authorization: Bearer {api_key}
 Content-Type: application/json
 ```
+
+Reasoning output is captured separately from the answer, streamed into a collapsible **Reasoning** panel in the chat (auto-opens while thinking, collapses when the answer starts, click to reopen), and is **never sent to text-to-speech**. Inline reasoning tags are stripped from the spoken and displayed answer, and DeepSeek/OpenRouter `reasoning_content` fields are handled natively.
 
 ## Architecture
 

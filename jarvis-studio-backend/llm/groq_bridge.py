@@ -14,6 +14,7 @@ at `reasoning_effort="low"` to keep voice latency snappy and only ever read
 
 import asyncio
 import datetime as _dt
+import inspect
 import json
 import os
 import platform
@@ -34,6 +35,7 @@ import skill_files
 from server.websocket_server import emit
 from . import gemini_bridge
 from . import live_tools
+from . import reasoning
 from . import model_discovery
 from . import model_ranker
 from . import quota
@@ -598,10 +600,13 @@ DEFAULT_CONFIG = {
     "vertex_project": "",
     "vertex_region": "us-central1",
     # Custom OpenAI-compatible provider (Settings ▸ API Keys ▸ Custom provider).
-    # The API key itself lives in the secret store under custom_api_key; these two
-    # are safe to keep in config.json so the Settings form can show them again.
+    # The API key itself lives in the secret store under custom_api_key; these are
+    # safe to keep in config.json so the Settings form can show them again.
     "custom_base_url": "",
     "custom_model": "",
+    # "" = auto (High for DeepSeek/reasoning-named models, off otherwise).
+    # One of "off" | "low" | "medium" | "high" when the user picks it explicitly.
+    "custom_reasoning_effort": "",
     # Provider EDITION (Phase 4) — one app, a runtime Mode the user picks:
     #   "vertex"  → Gemini via ADC (GCP credits) + Groq fallback
     #   "gemini"  → Gemini Developer-API key + Groq fallback (NO Vertex)
@@ -1079,6 +1084,44 @@ def _custom_ready() -> bool:
     """True when the custom provider has a key, a base URL and a model name."""
     return bool(_extra_keys.get(CUSTOM_PROVIDER) and _custom_base_url()
                 and _custom_model())
+
+
+_REASONING_MODEL_RE = re.compile(
+    r"deepseek|reason|thinking|qwq|magistral|(?:^|[^a-z])(?:r1|o1|o3|o4|gpt-5)(?:[^a-z]|$)",
+    re.IGNORECASE,
+)
+CUSTOM_REASONING_EFFORTS = ("off", "low", "medium", "high")
+
+
+def _reasoning_model_like(model: str) -> bool:
+    """Model ids that carry a reasoning channel (DeepSeek, QwQ, o-series, …)."""
+    return bool(_REASONING_MODEL_RE.search(model or ""))
+
+
+def _custom_reasoning_effort() -> str:
+    """Effective reasoning effort for the custom provider: the user's choice, or
+    auto — High for DeepSeek/reasoning-named models, Off for plain chat models."""
+    raw = str(_config.get("custom_reasoning_effort") or "").strip().lower()
+    if raw in CUSTOM_REASONING_EFFORTS:
+        return raw
+    return "high" if _reasoning_model_like(_custom_model()) else "off"
+
+
+def _normalize_reasoning_effort(value) -> str:
+    v = str(value or "").strip().lower()
+    return v if v in CUSTOM_REASONING_EFFORTS else ""
+
+
+async def _notify_thinking(on_thinking, chunk: str) -> None:
+    """Deliver one reasoning chunk to the pipeline (sync or async callback)."""
+    if not on_thinking or not chunk:
+        return
+    try:
+        res = on_thinking(chunk)
+        if inspect.isawaitable(res):
+            await res
+    except Exception as exc:  # noqa: BLE001 — UI feedback must never break the reply
+        print(f"[Reasoning] on_thinking failed: {exc}", flush=True)
 
 
 # ── Provider routing ──────────────────────────────────────────────────────────
@@ -1954,6 +1997,10 @@ def set_api_keys(updates: dict) -> None:
             model = model[len(CUSTOM_PROVIDER) + 1:]
         _config["custom_model"] = model
         custom_changed = True
+    if "custom_reasoning_effort" in updates:
+        _config["custom_reasoning_effort"] = _normalize_reasoning_effort(
+            updates.pop("custom_reasoning_effort"))
+        custom_changed = True
     if custom_changed:
         _save_config(_config)
     app_secrets.set_many(updates)
@@ -2053,6 +2100,7 @@ def get_sysinfo() -> dict:
         "has_gemini_key": bool(_gemini_key),
         "custom_base_url": _custom_base_url(),
         "custom_model": _custom_model(),
+        "custom_reasoning_effort": _custom_reasoning_effort(),
         # How many credentials each provider has. Free-tier quota is metered per
         # key, so the count is the user's actual headroom — without it, multi-key
         # is invisible and there's no way to tell a saved second key took effect.
@@ -2400,11 +2448,15 @@ async def _ollama_chat(messages: list, model: str, max_tokens: int,
         print(f"[Ollama] HTTP {resp.status_code}: {resp.text[:200]}", flush=True)
         return ""
     data = resp.json()
-    return ((data.get("message") or {}).get("content") or "").strip()
+    msg = data.get("message") or {}
+    content = msg.get("content") or ""
+    _thinking, content = reasoning.split_inline_thinking(content)
+    return content.strip()
 
 
 async def _ollama_stream(messages: list, model: str, max_tokens: int,
-                         temperature: float, record_history: bool, user_text: str):
+                         temperature: float, record_history: bool, user_text: str,
+                         on_thinking=None):
     """Stream a chat reply from a local Ollama model (offline mode / an ``ollama:``
     selection), yielding ``(delta, full)`` like the cloud paths so the pipeline,
     TTS and history all work unchanged. Ollama streams JSONL: one object per line
@@ -2414,6 +2466,7 @@ async def _ollama_stream(messages: list, model: str, max_tokens: int,
     system prompt is used for local models), parsed by the existing tag path."""
     name = model.split(":", 1)[1] if ":" in model else model
     full = ""
+    think_filter = reasoning.ThinkTagFilter()
     try:
         async with _client().stream(
             "POST", f"{_ollama_url()}/api/chat",
@@ -2442,12 +2495,27 @@ async def _ollama_stream(messages: list, model: str, max_tokens: int,
                         msg = f"The local model returned an error: {obj['error']}"
                         yield msg, msg
                     return
-                delta = ((obj.get("message") or {}).get("content")) or ""
+                msg_obj = obj.get("message") or {}
+                thought = msg_obj.get("thinking")
+                if isinstance(thought, str) and thought:
+                    await _notify_thinking(on_thinking, thought)
+                raw_delta = msg_obj.get("content") or ""
+                delta = ""
+                if raw_delta:
+                    think_d, delta = think_filter.feed(raw_delta)
+                    if think_d:
+                        await _notify_thinking(on_thinking, think_d)
                 if delta:
                     full += delta
                     yield delta, full
                 if obj.get("done"):
                     break
+            think_tail, content_tail = think_filter.flush()
+            if think_tail:
+                await _notify_thinking(on_thinking, think_tail)
+            if content_tail:
+                full += content_tail
+                yield content_tail, full
     except Exception as exc:  # noqa: BLE001
         print(f"[Ollama] stream failed: {exc}", flush=True)
         if not full:
@@ -2648,7 +2716,12 @@ async def _complete(route: "quota.Route", messages: list, max_tokens: int,
                          status=resp.status_code,
                          retry_after=_retry_after(resp), detail=resp.text[:2000])
     quota.on_success(route)
-    return (resp.json()["choices"][0]["message"].get("content") or "").strip()
+    # Reasoning models separate their chain of thought from the answer; inline
+    # thinking-tag blocks are stripped too for models that embed them in content.
+    msg = resp.json()["choices"][0]["message"]
+    content = msg.get("content") or ""
+    _thinking, content = reasoning.split_inline_thinking(content)
+    return content.strip()
 
 
 def _openai_request(route: "quota.Route", messages: list, max_tokens: int,
@@ -2671,6 +2744,14 @@ def _openai_request(route: "quota.Route", messages: list, max_tokens: int,
     else:
         payload["max_tokens"] = max_tokens
     if route.provider == CUSTOM_PROVIDER:
+        effort = _custom_reasoning_effort()
+        if effort == "off":
+            # Reasoning-named endpoints that accept "none" get it; plain chat
+            # endpoints don't receive an unknown field that could 400.
+            if _reasoning_model_like(payload["model"]):
+                payload["reasoning_effort"] = "none"
+        else:
+            payload["reasoning_effort"] = effort
         base = _custom_base_url()
         if not base:
             raise RouteError("Custom provider has no base URL configured.")
@@ -3190,8 +3271,11 @@ def _flush_tool_acc(tool_acc: dict, tool_sink: "list | None") -> None:
 
 async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
                         temperature: float, text: str, use_tools: bool,
-                        tool_sink: "list | None"):
+                        tool_sink: "list | None", on_thinking=None):
     """Stream ``(delta, full)`` from ONE route.
+
+    ``on_thinking`` (sync or async callable) receives reasoning/thinking chunks
+    separately from the spoken answer — they are never yielded as content.
 
     Raises RouteError for a failure that happened BEFORE any byte was produced —
     the only kind the ladder can retry, since a partially-streamed reply can't be
@@ -3199,7 +3283,8 @@ async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
     """
     if route.provider == "ollama":
         async for delta, full in _ollama_stream(messages, route.model, max_tokens,
-                                                temperature, False, text):
+                                                temperature, False, text,
+                                                on_thinking=on_thinking):
             yield delta, full
         return
 
@@ -3210,7 +3295,8 @@ async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
                     max_tokens=max_tokens, temperature=temperature,
                     thinking_budget=_gemini_thinking_budget(route.model, text),
                     tools=live_tools.turn_declarations() if use_tools else None,
-                    tool_sink=tool_sink if use_tools else None):
+                    tool_sink=tool_sink if use_tools else None,
+                    on_thinking=on_thinking):
                 yield delta, full
         except gemini_bridge.GeminiError as exc:
             if use_tools and exc.status == 400 and _rejects_tools(exc.detail):
@@ -3228,6 +3314,7 @@ async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
 
     full = ""
     tool_acc: dict = {}   # index -> {"id","name","args"} fragments, reassembled below
+    think_filter = reasoning.ThinkTagFilter()
     try:
         async with _client().stream("POST", url, headers=headers, json=payload) as resp:
             quota.note_response(route, resp.status_code, resp.headers)
@@ -3265,10 +3352,24 @@ async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
                             slot["name"] = fn["name"]
                         if fn.get("arguments"):
                             slot["args"] += fn["arguments"]
-                delta = dlt.get("content") or ""
-                if delta:
-                    full += delta
-                    yield delta, full
+                # Reasoning fields (DeepSeek reasoning_content, OpenRouter reasoning…)
+                rchunk = reasoning.delta_reasoning(dlt)
+                if rchunk:
+                    await _notify_thinking(on_thinking, rchunk)
+                raw_delta = dlt.get("content") or ""
+                if raw_delta:
+                    think_delta, delta = think_filter.feed(raw_delta)
+                    if think_delta:
+                        await _notify_thinking(on_thinking, think_delta)
+                    if delta:
+                        full += delta
+                        yield delta, full
+            think_tail, content_tail = think_filter.flush()
+            if think_tail:
+                await _notify_thinking(on_thinking, think_tail)
+            if content_tail:
+                full += content_tail
+                yield content_tail, full
             _flush_tool_acc(tool_acc, tool_sink)
     except RouteError:
         raise
@@ -3280,19 +3381,22 @@ async def _stream_route(route: "quota.Route", messages: list, max_tokens: int,
 
 
 async def stream_prompt(text: str, record_history: bool = True, slim: bool = False,
-                        tool_sink: "list | None" = None, task_tier: str = ""):
+                        tool_sink: "list | None" = None, task_tier: str = "",
+                        on_thinking=None):
     """One model step (see _stream_prompt), also handed to turn_recorder — which keeps
     it only while recording real turns as replay fixtures (JARVIS_RECORD_TURNS=1)."""
     import turn_recorder
     before = len(tool_sink) if tool_sink is not None else 0
     full = ""
-    async for delta, full in _stream_prompt(text, record_history, slim, tool_sink, task_tier):
+    async for delta, full in _stream_prompt(text, record_history, slim, tool_sink,
+                                            task_tier, on_thinking=on_thinking):
         yield delta, full
     turn_recorder.step(tool_sink[before:] if tool_sink is not None else [], full)
 
 
 async def _stream_prompt(text: str, record_history: bool = True, slim: bool = False,
-                         tool_sink: "list | None" = None, task_tier: str = ""):
+                         tool_sink: "list | None" = None, task_tier: str = "",
+                         on_thinking=None):
     """Async generator that streams the model reply token-by-token.
 
     Yields ``(delta, full_raw)`` per chunk so the pipeline can show text and
@@ -3372,7 +3476,7 @@ async def _stream_prompt(text: str, record_history: bool = True, slim: bool = Fa
         try:
             async for delta, full in _stream_route(route, messages, max_tokens,
                                                    temperature, text, use_tools,
-                                                   tool_sink):
+                                                   tool_sink, on_thinking=on_thinking):
                 if first_out is None:
                     first_out = time.monotonic() - started
                 yield delta, full

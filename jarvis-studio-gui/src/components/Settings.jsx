@@ -859,14 +859,23 @@ const CUSTOM_PRESETS = [
 ];
 const presetById = (id) => CUSTOM_PRESETS.find((p) => p.id === id) || CUSTOM_PRESETS[CUSTOM_PRESETS.length - 1];
 
+const REASONING_EFFORTS = [
+  { id: "off", name: "Off", note: "Ask the model not to reason (plain chat models are unaffected)." },
+  { id: "low", name: "Low", note: "Quick reasoning — fastest replies." },
+  { id: "medium", name: "Medium", note: "Balanced reasoning depth and latency." },
+  { id: "high", name: "High", note: "Deepest reasoning — default for DeepSeek models." },
+];
+
 function CustomProviderCard({ sysInfo, preset, setPreset, base, setBase, model, setModel,
-  apiKey, setApiKey, onSave }) {
+  apiKey, setApiKey, effort, setEffort, onSave }) {
   const [show, setShow] = useState(false);
   const p = presetById(preset);
   const configured = !!sysInfo.has_custom_key && !!sysInfo.custom_base_url && !!sysInfo.custom_model;
   const pending = apiKey.trim() !== ""
     || base.trim() !== String(sysInfo.custom_base_url || "")
-    || model.trim() !== String(sysInfo.custom_model || "");
+    || model.trim() !== String(sysInfo.custom_model || "")
+    || effort !== String(sysInfo.custom_reasoning_effort || "high");
+  const effortOpt = REASONING_EFFORTS.find((e) => e.id === effort) || REASONING_EFFORTS[3];
   const status = pending ? "Unsaved" : configured ? "Connected" : "Not set";
   const pickPreset = (id) => {
     setPreset(id);
@@ -902,6 +911,14 @@ function CustomProviderCard({ sysInfo, preset, setPreset, base, setBase, model, 
                  aria-label="Custom provider model name" />
         </label>
         <label className="kc-col">
+          <span className="kc-label">Reasoning effort</span>
+          <select className="kc-select" value={effort} onChange={(e) => setEffort(e.target.value)}
+                  aria-label="Custom provider reasoning effort">
+            {REASONING_EFFORTS.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+          <span className="kc-hint">{effortOpt.note}</span>
+        </label>
+        <label className="kc-col kc-col--wide">
           <span className="kc-label">API key</span>
           <span className="kc-field">
             <input className="kc-input" type={show ? "text" : "password"} value={apiKey}
@@ -917,6 +934,7 @@ function CustomProviderCard({ sysInfo, preset, setPreset, base, setBase, model, 
       </div>
       <div className="kc-foot kc-foot--row">
         <span>{p.note} Requests go to <b>{base.trim() ? `${base.trim().replace(/\/+$/, "")}/chat/completions` : "…/chat/completions"}</b>.
+          Reasoning streams into a collapsible panel in chat and is never spoken aloud.
           Saving with the fields filled selects this model as JARVIS&apos;s active model.</span>
         {sysInfo.has_custom_key && (
           <ConfirmButton className="btn btn--danger" title="Delete the saved custom provider key"
@@ -1067,6 +1085,7 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
   });
   const [customBase, setCustomBase] = useState(sysInfo.custom_base_url ?? "");
   const [customModel, setCustomModel] = useState(sysInfo.custom_model ?? "");
+  const [customEffort, setCustomEffort] = useState(sysInfo.custom_reasoning_effort || "high");
   const [customKey, setCustomKey] = useState("");
   const [sysAlerts, setSysAlerts] = useState(!!sysInfo.system_alerts);
   const [hb, setHb] = useState({
@@ -1117,6 +1136,7 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
     provider_mode: providerMode,
     custom_base_url: customBase.trim(),
     custom_model: customModel.trim(),
+    custom_reasoning_effort: customEffort,
   };
   // Offline-only fields — sent just for the offline edition so switching modes
   // doesn't trigger needless model re-discovery.
@@ -1368,7 +1388,8 @@ export default function Settings({ sysInfo, onClose, onSave, onSaved, onSetLocat
               )}
               <CustomProviderCard sysInfo={sysInfo} preset={customPreset} setPreset={setCustomPreset}
                 base={customBase} setBase={setCustomBase} model={customModel} setModel={setCustomModel}
-                apiKey={customKey} setApiKey={setCustomKey} onSave={onSave} />
+                apiKey={customKey} setApiKey={setCustomKey}
+                effort={customEffort} setEffort={setCustomEffort} onSave={onSave} />
               <div className="sx-group">
                 Provider presets
                 <span>{LLM_PROVIDERS.filter((p) => sysInfo[p.has]).length} of {LLM_PROVIDERS.length} connected</span>

@@ -205,7 +205,7 @@ def test_tool_only_stream_reply_is_an_answer():
     setup(["key-A", "key-B"])
     asked = []
 
-    async def fake_stream(route, messages, max_tokens, temperature, text, use_tools, sink):
+    async def fake_stream(route, messages, max_tokens, temperature, text, use_tools, sink, **kw):
         asked.append(route.key_index)
         sink.append({"id": "call_0", "name": "open_app", "args": {"name": "notepad"}})
         return

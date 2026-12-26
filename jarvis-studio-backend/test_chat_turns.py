@@ -72,7 +72,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         palettes, prompts, events, ran = [], [], [], []
 
         async def fake_stream_route(route, messages, max_tokens, temperature, text,
-                                    use_tools, tool_sink):
+                                    use_tools, tool_sink, **kw):
             palettes.append({d["name"] for d in lt.turn_declarations()})
             prompts.append(text)
             step = script.pop(0)
